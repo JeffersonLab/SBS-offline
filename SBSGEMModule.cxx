@@ -1335,6 +1335,8 @@ Int_t SBSGEMModule::DefineVariables( EMode mode ) {
     { "clust.nclustu_neg",   "Number of clusters in u that are negative",   "fNclustU_neg" },
     { "clust.nclustu_tot", "Total number of U clusters found in total active area", "fNclustU_total" },
     { "clust.clustu_strips",   "u clusters strip multiplicity",   "fUclusters.nstrips" },
+    { "clust.clustu_istriplo", "u cluster lowest strip", "fUclusters.istriplo" },
+    { "clust.clustu_istripmax", "u cluster maximum strip", "fUclusters.istripmax" },
     { "clust.clustu_pos",   "u clusters position",   "fUclusters.hitpos_mean" },
     { "clust.clustu_adc",   "u clusters adc sum",   "fUclusters.clusterADCsum" },
     { "clust.clustu_time",   "u clusters time",   "fUclusters.t_mean" },
@@ -1344,6 +1346,8 @@ Int_t SBSGEMModule::DefineVariables( EMode mode ) {
     { "clust.nclustv_neg",   "Number of clusters in v that are negative",   "fNclustV_neg" },
     { "clust.nclustv_tot", "Total number of V clusters found in total active area", "fNclustV_total" },
     { "clust.clustv_strips",   "v clusters strip multiplicity",   "fVclusters.nstrips" },
+    { "clust.clustv_istriplo", "v cluster lowest strip", "fVclusters.istriplo" },
+    { "clust.clustv_istripmax", "v cluster maximum strip", "fVclusters.istripmax" },
     { "clust.clustv_pos",   "v clusters position",   "fVclusters.hitpos_mean" },
     { "clust.clustv_adc",   "v clusters adc sum",   "fVclusters.clusterADCsum" },
     { "clust.clustv_time",   "v clusters time",   "fVclusters.t_mean" },
@@ -1393,6 +1397,15 @@ Int_t SBSGEMModule::DefineVariables( EMode mode ) {
   RVarDef varmisc[] = {
     {"ontrack", "Track passed through this module", "fTrackPassedThrough" },
     {"layer", "Layer number of this module", "fLayer" },
+    {"roi.inmod", "Does the region-of-interest defined by the constraint-points/widths overlap with the module?", "fIsROIinMod"},
+    {"roi.xmin", "xmin of the region-of-interest", "fROI_xmin"},
+    {"roi.xmax", "xmax of the region-of-interest", "fROI_xmax"},
+    {"roi.ymin", "ymin of the region-of-interest", "fROI_ymin"},
+    {"roi.ymax", "ymax of the region-of-interest", "fROI_ymax"},
+    {"roi.ustrip_min", "Minimum U strip within the region-of-interest", "fStripUc_min"},
+    {"roi.ustrip_max", "Maximum U strip within the region-of-interest", "fStripUc_max"},
+    {"roi.vstrip_min", "Minimum V strip within the region-of-interest", "fStripVc_min"},
+    {"roi.vstrip_max", "Maximum V strip within the region-of-interest", "fStripVc_max"},
     { nullptr },
   };
 
@@ -3117,6 +3130,27 @@ void SBSGEMModule::find_2Dhits(){
 
       vmin = std::min( vmin, std::min( v00, std::min(v01, std::min(v10, v11) ) ) );
       vmax = std::max( vmax, std::max( v00, std::max(v01, std::max(v10, v11) ) ) );
+    }    
+
+    fROI_xmin = xmin;
+    fROI_xmax = xmax;
+    fROI_ymin = ymin;
+    fROI_ymax = ymax;
+
+    // What strip numbers does these min and max values correspond to? 
+    fStripUc_min = GetStripNumberFromPos(umin, SBSGEM::kUaxis);
+    fStripUc_max = GetStripNumberFromPos(umax, SBSGEM::kUaxis);
+    fStripVc_min = GetStripNumberFromPos(vmin, SBSGEM::kVaxis);
+    fStripVc_max = GetStripNumberFromPos(vmax, SBSGEM::kVaxis);
+
+    if ( fStripUc_min >= fNstripsU || fStripUc_max < 0 || fStripVc_min >= fNstripsV || fStripVc_max < 0 ) fIsROIinMod = false; // NO overlap of ROI with the module.
+      else{     
+       fIsROIinMod = true;
+       // Clamp the min and max strips to 0 and fNstrips<U/V>, respectively, if they are out-of-bounds.
+       if ( fStripUc_min < 0 )          fStripUc_min = 0;
+       if ( fStripUc_max >= fNstripsU ) fStripUc_max = fNstripsU - 1;
+       if ( fStripVc_min < 0 )          fStripVc_min = 0;
+      if ( fStripVc_max >= fNstripsV ) fStripVc_max = fNstripsV - 1;
     }    
 
     double ucenter = 0.5*(umin + umax);
@@ -5781,6 +5815,16 @@ Int_t SBSGEMModule::GetStripNumber( UInt_t rawstrip, UInt_t pos, UInt_t invert )
   }
   
   return RstripPos;
+}
+
+Int_t SBSGEMModule::GetStripNumberFromPos(Double_t hitpos, SBSGEM::GEMaxis_t axis) {
+
+  int nstrips = (axis == SBSGEM::kUaxis) ? fNstripsU : fNstripsV;
+  double pitch = (axis == SBSGEM::kUaxis) ? fUStripPitch : fVStripPitch;
+  double offset = (axis == SBSGEM::kUaxis) ? fUStripOffset : fVStripOffset;
+
+  return static_cast<int>( (hitpos - offset) / pitch - 0.5 + 0.5 * nstrips );
+
 }
 
 void SBSGEMModule::filter_1Dhits(SBSGEM::GEMaxis_t axis){
